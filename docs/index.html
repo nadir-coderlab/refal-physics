@@ -156,6 +156,7 @@ sub{font-size:.7em}
     <div id="board"></div>
     <div id="tools">
       <button class="tb" id="bNotes" title="ملاحظات المقدّمة (N)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/></svg></button>
+      <button class="tb" id="bMusic" title="الموسيقى (M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></button>
       <button class="tb" id="bSound" title="الصوت"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 10v4h4l5 4V6L8 10zM16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/></svg></button>
       <button class="tb" id="bFull" title="ملء الشاشة (F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     </div>
@@ -193,6 +194,19 @@ function tone(f, d = .08, type = 'sine', g = .06, slide = 0, delay = 0){ if(!sou
   v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(g, t + .006); v.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(v).connect(a.destination); o.start(t); o.stop(t + d + .02); }
 const sfx = { tick:() => tone(1800, .03, 'square', .012), pop:() => { tone(520, .09, 'sine', .07, 1.9); tone(1040, .06, 'sine', .025, 1.5, .02); },
   whoosh:() => tone(300, .25, 'sawtooth', .015, 3), ok:() => { tone(660, .12, 'sine', .07); tone(990, .18, 'sine', .07, 1, .09); }, no:() => tone(220, .22, 'triangle', .07, .7) };
+/* recorded effects + music (ElevenLabs), decoded once after the first tap */
+const FX = {crash:.9, deploy:.8, cushion:.75, egg:.8, balloon:.7, clack:.6, stick:.7, page:.5}, BUF = {};
+let music = true, mSrc = null, mGain = null, fxGain = null, loading = null;
+const MUSIC_VOL = .16;
+function loadAudio(){ const a = ac(); if(!a || loading) return loading; fxGain = a.createGain(); fxGain.connect(a.destination); mGain = a.createGain(); mGain.gain.value = 0; mGain.connect(a.destination);
+  const get = k => fetch(`media/sfx/${k}.mp3`).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => a.decodeAudioData(b, ok, no))).then(d => BUF[k] = d).catch(() => {});
+  loading = Promise.all(Object.keys(FX).map(get)).then(() => get('music')).then(startMusic); return loading; }
+function play(k, vol = 1){ if(!sound || !AC || !BUF[k]) return false; const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = BUF[k]; g.gain.value = (FX[k] || 1)*vol; s.connect(g).connect(fxGain); s.start(); if(FX[k] >= .75) duck(); return true; }
+function duck(){ if(!mGain || !music || !sound) return; const t = AC.currentTime, g = mGain.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(MUSIC_VOL*.35, t + .05); g.linearRampToValueAtTime(MUSIC_VOL, t + 2.2); }
+function startMusic(){ if(!AC || !BUF.music || mSrc) return; mSrc = AC.createBufferSource(); mSrc.buffer = BUF.music; mSrc.loop = true; mSrc.connect(mGain); mSrc.start(); setMusic(); }
+function setMusic(){ if(!mGain) return; const t = AC.currentTime, g = mGain.gain, on = music && sound; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(on ? MUSIC_VOL : 0, t + (on ? 1.8 : .5)); }
+sfx.play = play; sfx.page = () => play('page') || sfx.whoosh();
+document.addEventListener('visibilitychange', () => { if(!AC) return; document.hidden ? AC.suspend() : AC.resume(); });
 
 /* ---------- pills, contents ---------- */
 CH.forEach((c, i) => { if(c.sec){ const h = document.createElement('span'); h.className = 'psec'; h.innerHTML = nb(c.sec); $('#pills').appendChild(h); }
@@ -229,15 +243,18 @@ function go(i){
   else if(c.view === 'seq'){ seqT = 0; $('#seq').value = 0; showSeq(); }
   else if(c.view === 'tabs'){ $('#tabc').innerHTML = c.tabs.map((t, k) => `<button data-k="${k}">${t[1]}</button>`).join(''); $('#tabc').querySelectorAll('button').forEach(b => b.onclick = () => showTab(+b.dataset.k)); showTab(0, true); }
   else if(c.view === 'cmp'){ imA.src = `media/${c.a}.webp`; imB.src = `media/${c.b}.webp`; imB.style.opacity = 1; divX = .38; $('#divh .l').textContent = c.la; $('#divh .r').textContent = c.lb; setSpots([]); }
-  history.replaceState(null, '', '#' + (ci + 1)); if(i !== undefined) sfx.whoosh();
+  history.replaceState(null, '', '#' + (ci + 1)); if(i !== undefined) sfx.page();
 }
-function showTab(k, quiet){ const t = cur.tabs[k]; imA.src = `media/${t[0]}.webp`; setSpots(SPOTS[t[0]]); $('#tabc').querySelectorAll('button').forEach((b, j) => b.classList.toggle('on', j === k)); if(!quiet) sfx.tick(); }
+function showTab(k, quiet){ const t = cur.tabs[k]; imA.src = `media/${t[0]}.webp`; setSpots(SPOTS[t[0]]); $('#tabc').querySelectorAll('button').forEach((b, j) => b.classList.toggle('on', j === k)); if(!quiet && !(t[2] && play(t[2]))) sfx.tick(); }
 function showSeq(){ const t = seqT; let k = 0; while(k < SEQ.length - 1 && t >= SEQ[k + 1].ms) k++;
   const a = SEQ[k], b = SEQ[Math.min(k + 1, SEQ.length - 1)], f = b === a ? 0 : clamp((t - a.ms)/(b.ms - a.ms), 0, 1);
   if(!imA.src.endsWith(`/${a.img}.webp`)) imA.src = `media/${a.img}.webp`; if(!imB.src.endsWith(`/${b.img}.webp`)) imB.src = `media/${b.img}.webp`; imB.style.opacity = f.toFixed(3);
   const near = f > .5 ? b : a; $('#seqv').textContent = Math.round(t) + ' ms';
   if(showSeq.k !== near){ showSeq.k = near; setSpots(near.spots); $('#extra').innerHTML = `<div class="card"><div class="ms">${near.ms === 0 ? 'البداية' : 'بعد نحو ' + near.ms + ' جزءًا من الألف من الثانية'}</div><h3>${near.t}</h3><p>${near.d}</p></div><div class="hint">الأزمنة تقريبية، والتصادم كله يحدث في أقل من خُمس ثانية.</div>`; } }
-$('#seq').oninput = e => { seqT = +e.target.value; playing = false; setPlayIcon(); showSeq(); };
+/* crash cues on the timeline: fire when the time passes them going forward */
+const CUES = [[.5, 'crash'], [20, 'deploy'], [72, 'cushion']];
+function cue(a, b){ if(b > a) CUES.forEach(([ms, k]) => { if(a < ms && b >= ms) play(k); }); }
+$('#seq').oninput = e => { const a = seqT; seqT = +e.target.value; playing = false; setPlayIcon(); cue(a, seqT); showSeq(); };
 function setPlayIcon(){ $('#pI').setAttribute('d', playing ? 'M7 5h4v14H7zM13 5h4v14h-4z' : 'M8 5v14l11-7z'); }
 $('#play').onclick = () => { if(seqT >= 150) seqT = 0; playing = !playing; setPlayIcon(); sfx.tick(); };
 
@@ -247,7 +264,7 @@ function reset(now){ tz = 1; tcx = .5; tcy = .5; if(now){ z = 1; cx = .5; cy = .
 const base = () => { const foot = VW < 700 ? 66 : 96; return Math.min(VW/IW, (VH - foot)/IH)*.98; };
 function frame(t){
   const dt = Math.min(.05, (t - lastT)/1000); lastT = t; VW = vp.clientWidth; VH = vp.clientHeight;
-  if(playing && cur?.view === 'seq'){ seqT = Math.min(150, seqT + dt*40); $('#seq').value = seqT; showSeq(); if(seqT >= 150){ playing = false; setPlayIcon(); } }
+  if(playing && cur?.view === 'seq'){ const a = seqT; seqT = Math.min(150, seqT + dt*40); cue(a === 0 ? -1 : a, seqT); $('#seq').value = seqT; showSeq(); if(seqT >= 150){ playing = false; setPlayIcon(); } }
   const k = 1 - Math.exp(-dt*9); z += (tz - z)*k; cx += (tcx - cx)*k; cy += (tcy - cy)*k;
   const foot = VW < 700 ? 66 : 96; S = base()*z; TX = VW/2 - cx*IW*S; TY = (VH - foot)/2 - cy*IH*S;
   camEl.style.transform = `translate(${TX}px,${TY}px) scale(${S})`;
@@ -289,14 +306,16 @@ $('#zR').onclick = () => { reset(); sel = -1; sfx.tick(); };
 /* ---------- tools, keys ---------- */
 const full = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
 const notes = () => { $('#notes').classList.toggle('on'); $('#bNotes').classList.toggle('on'); };
-$('#bFull').onclick = full; $('#bNotes').onclick = notes; $('#bSound').onclick = () => { sound = !sound; $('#bSound').classList.toggle('on', !sound); };
+$('#bFull').onclick = full; $('#bNotes').onclick = notes; $('#bSound').onclick = () => { sound = !sound; $('#bSound').classList.toggle('on', !sound); setMusic(); };
+$('#bMusic').onclick = () => { music = !music; $('#bMusic').classList.toggle('on', !music); if(music && !sound){ sound = true; $('#bSound').classList.remove('on'); } setMusic(); };
 addEventListener('keydown', e => { if(e.target.tagName === 'INPUT') return;
   if(e.key === 'ArrowLeft' || e.key === 'PageDown') ci < CH.length - 1 && go(ci + 1); else if(e.key === 'ArrowRight' || e.key === 'PageUp') ci > 0 && go(ci - 1);
   else if(e.key === '+' || e.key === '=') tz = clamp(tz*1.3, 1, 4); else if(e.key === '-') { tz = clamp(tz/1.3, 1, 4); if(tz <= 1.01) reset(); }
-  else if(e.key.toLowerCase() === 'n') notes(); else if(e.key.toLowerCase() === 'f') full(); else if(e.key === ' ' && cur?.view === 'seq'){ e.preventDefault(); $('#play').click(); } });
+  else if(e.key.toLowerCase() === 'n') notes(); else if(e.key.toLowerCase() === 'm') $('#bMusic').click(); else if(e.key.toLowerCase() === 'f') full(); else if(e.key === ' ' && cur?.view === 'seq'){ e.preventDefault(); $('#play').click(); } });
 /* ---------- start ---------- */
 const by = qs.get('name') || 'ريفال نادر الرشيدي'; $('#introBy').textContent = 'عمل الطالبة: ' + by; $('#credit').textContent = 'عمل الطالبة: ' + by;
-$('#go').onclick = () => { ac(); $('#intro').classList.add('out'); sfx.whoosh(); };
+$('#go').onclick = () => { ac(); AC?.resume(); loadAudio(); $('#intro').classList.add('out'); sfx.whoosh(); };
+addEventListener('pointerdown', () => { ac(); AC?.resume(); loadAudio(); }, {once:true, capture:true});
 if(qs.has('auto')) $('#intro').classList.add('out');
 const h0 = parseInt(location.hash.slice(1)); go(isNaN(h0) ? 0 : h0 - 1);
 requestAnimationFrame(frame);

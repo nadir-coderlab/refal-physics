@@ -3,6 +3,7 @@ const BD = {};
 const fmt = (x, d = 2) => { const a = Math.abs(x); if(a !== 0 && (a >= 1e4 || a < 0.01)){ const e = Math.floor(Math.log10(a)); return `${(x/10**e).toFixed(1)} × 10<sup>${e}</sup>`; } return (+x.toFixed(d)).toLocaleString('en'); };
 const L = s => `<bdi dir="ltr">${s}</bdi>`;
 const qa = list => `<div class="qa">${list.map(([q, a]) => `<details><summary>${q}</summary><div>${a}</div></details>`).join('')}</div>`;
+const fx = k => { try { return sfx.play(k); } catch(e){ return false; } };
 const tick = () => { try { sfx.tick(); } catch(e){} }, good = () => { try { sfx.ok(); } catch(e){} }, bad = () => { try { sfx.no(); } catch(e){} };
 const slider = (id, label, min, max, step, val, unit) => `<label class="sl"><span>${label}</span><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}"><b id="${id}v"></b><i>${unit}</i></label>`;
 
@@ -102,7 +103,7 @@ BD.ex1 = {stage(el){
    <div class="ex1">${EX1.map((r, i) => `<button data-i="${i}"><span>${r[0]}</span><b>${L('Δt = ' + r[1] + ' s')}</b><i></i><em></em></button>`).join('')}</div>
    <div class="calc" id="eo">اضغطي على كل حالة لتري متوسط القوة.</div>`;
   const mx = Math.log10(2.6e5);
-  el.querySelectorAll('.ex1 button').forEach(b => b.onclick = () => { const r = EX1[+b.dataset.i], F = 5.7e4/r[1]; tick(); b.classList.add('on');
+  el.querySelectorAll('.ex1 button').forEach(b => b.onclick = () => { const r = EX1[+b.dataset.i], F = 5.7e4/r[1]; (+b.dataset.i === 2 && fx('crash')) || tick(); b.classList.add('on');
     b.querySelector('i').style.width = (Math.log10(F)/mx*100) + '%'; b.querySelector('em').innerHTML = L('F = ' + r[2]);
     el.querySelector('#eo').innerHTML = `${L('F = (−5.7 × 10⁴ kg.m/s) ÷ ' + r[1] + ' s = ' + r[2])}<br><small>الإشارة السالبة: القوة في عكس اتجاه سرعة السيارة.</small>`; });
 }, panel(ex){ ex.innerHTML = `<div class="hint"><b>هل الجواب منطقي؟</b> يزن الشخص عدة مئات نيوتن؛ لذا فمن المنطقي أن تكون القوة اللازمة لإيقاف سيارة عدة آلاف نيوتن. ولأن الدفع في عمليات الإيقاف الثلاث هو نفسه، فكلما قلّ زمن التوقف أكثر من عشر مرات ازدادت القوة أكثر من عشر مرات.</div>`; }};
@@ -115,12 +116,14 @@ BD.egg = {stage(el){
    <div class="cards3" id="eo2"></div>
    <div class="fine">البيضة تتحمل تقريبًا 30 N إذا ضُغطت من جانبها، وتختلف حسب حجمها واتجاه الضغط.</div>`;
   const g = id => el.querySelector('#' + id);
-  const upd = () => { const m = +g('em').value/1000, v = +g('ev').value, fps = +g('ef').value, n1 = +g('e1').value, n2 = +g('e2').value;
+  let br = null;
+  const upd = e => { const m = +g('em').value/1000, v = +g('ev').value, fps = +g('ef').value, n1 = +g('e1').value, n2 = +g('e2').value;
     ['em','ev','ef','e1','e2'].forEach(k => g(k + 'v').textContent = g(k).value);
     const dp = m*v, t1 = n1/fps, t2 = n2/fps, F1 = dp/t1, F2 = dp/t2;
     g('eo2').innerHTML = `<div class="k"><span>Δp = m × v</span><b>${L(fmt(dp, 3) + ' kg.m/s')}</b><small>نفسه في الحالتين</small></div>
       <div class="k ${F1 > 30 ? 'r' : 'g'}"><span>من دون بالون: Δt = ${L(fmt(t1, 4) + ' s')}</span><b>${L(fmt(F1, 1) + ' N')}</b><small>${F1 > 30 ? 'تنكسر البيضة غالبًا' : 'قد تسلم'}</small></div>
-      <div class="k ${F2 > 30 ? 'r' : 'g'}"><span>مع البالون: Δt = ${L(fmt(t2, 3) + ' s')}</span><b>${L(fmt(F2, 1) + ' N')}</b><small>${F2 > 30 ? 'قد تنكسر' : 'تسلم غالبًا'}</small></div>`; };
+      <div class="k ${F2 > 30 ? 'r' : 'g'}"><span>مع البالون: Δt = ${L(fmt(t2, 3) + ' s')}</span><b>${L(fmt(F2, 1) + ' N')}</b><small>${F2 > 30 ? 'قد تنكسر' : 'تسلم غالبًا'}</small></div>`;
+    const st = [F1 > 30, F2 > 30]; if(e && br) st.forEach((x, j) => { if(x !== br[j]) fx(x ? 'egg' : 'balloon'); }); br = st; };
   el.querySelectorAll('input').forEach(i => i.oninput = upd); upd();
 }, panel(ex){ ex.innerHTML = `<div class="cap">خطوات النموذج</div><ol class="steps"><li>ثبّتي البيضة على العربة بشريط مطاطي كأنه حزام أمان.</li><li>اتركي العربة تنحدر من الارتفاع نفسه في كل مرة لتكون السرعة نفسها.</li><li>المحاولة الأولى من دون حماية، والثانية مع بالون منفوخ قليلًا مثبت في مقدمة العربة.</li><li>صوّري بالتصوير البطيء، وعدّي الإطارات من لحظة التلامس حتى التوقف.</li><li>أدخلي القيم هنا، وقارني القوتين.</li></ol><div class="hint">ضعي البيضة في كيس صغير لتجنب الفوضى.</div>`; }};
 
@@ -144,7 +147,7 @@ BD.col = {stage(el){
   g('cg').onclick = () => { cancelAnimationFrame(raf); const v = vals(), [a, b] = after(v); let xC = 150, xD = 520, hit = false, t0 = performance.now(), last = t0; tick();
     const half = (m) => 30 + m*10;
     const step = now => { const dt = Math.min(.04, (now - last)/1000); last = now; const sp = 110;
-      if(!hit){ xC += v.vC*sp*dt; xD += v.vD*sp*dt; if(xD - xC <= half(v.mC) + half(v.mD)){ hit = true; good(); bars(v, true); } }
+      if(!hit){ xC += v.vC*sp*dt; xD += v.vD*sp*dt; if(xD - xC <= half(v.mC) + half(v.mD)){ hit = true; fx(kind === 'i' ? 'stick' : 'clack') || good(); bars(v, true); } }
       else { xC += a*sp*dt; xD += b*sp*dt; }
       if(!g('ct')) return; scene(xC, xD, v); if(now - t0 < 5000 && xC > -100 && xD < 900 && xC < 900) raf = requestAnimationFrame(step); };
     if(v.vC - v.vD <= 0){ bars(v, false); return; } raf = requestAnimationFrame(step); };
