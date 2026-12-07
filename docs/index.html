@@ -114,7 +114,7 @@ sub{font-size:.7em}
 #op.on{display:block}#op.fade{opacity:0;transition:opacity 1.1s}
 #op .cam{position:absolute;inset:0;transition:transform 4.6s cubic-bezier(.2,.6,.3,1);transform-origin:30% 40%}
 #op .cam img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:var(--op);opacity:0;transition:opacity .35s,object-position 4.6s cubic-bezier(.2,.6,.3,1),filter .4s}
-#op .cam img.on{opacity:1}#op.dim .cam img{filter:brightness(.5)}
+#op .cam img.on{opacity:1}#opV{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .5s,object-position 1.2s ease-in-out;background:#000}#opV.on{opacity:1}#op.dim .cam img{filter:brightness(.5)}
 #op .vig{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(0,0,0,.75));pointer-events:none}
 #op .fl{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
 #op .fl.go{animation:opfl .5s ease-out}#op .fl.red{background:#ff2a2a}
@@ -203,7 +203,7 @@ sub{font-size:.7em}
   <div class="by" id="introBy">عمل الطالبة: ريفال نادر الرشيدي</div>
   <button class="go" id="go">ابدئي العرض</button>
 </div></div>
-<div id="op"><div class="cam"><img data-k="01" src="media/01.webp" alt="" draggable="false"><img data-k="02" src="media/02.webp" alt="" draggable="false"><img data-k="03" src="media/03.webp" alt="" draggable="false"><img data-k="04" src="media/04.webp" alt="" draggable="false"><img data-k="05" src="media/05.webp" alt="" draggable="false"><img data-k="06" src="media/06.webp" alt="" draggable="false"></div>
+<div id="op"><video id="opV" src="media/crash.mp4" poster="media/crash-poster.jpg" playsinline webkit-playsinline preload="auto"></video><div class="cam"><img data-k="01" src="media/01.webp" alt="" draggable="false"><img data-k="02" src="media/02.webp" alt="" draggable="false"><img data-k="03" src="media/03.webp" alt="" draggable="false"><img data-k="04" src="media/04.webp" alt="" draggable="false"><img data-k="05" src="media/05.webp" alt="" draggable="false"><img data-k="06" src="media/06.webp" alt="" draggable="false"></div>
   <div class="scan"></div><div class="vig"></div><div class="fl"></div>
   <div class="hud"><span class="rec">تصوير بطيء جدًا</span><span class="tag"></span></div>
   <div class="ms"></div><div class="tx"><div></div></div>
@@ -361,13 +361,29 @@ function opening(){
     const f = now => { if(!alive()) return; const k = Math.min(1, (now - t0)/dur); opMs.innerHTML = Math.round(from + (to - from)*k) + '<small>ms</small>'; if(k < 1) clock = requestAnimationFrame(f); }; clock = requestAnimationFrame(f); };
   hold = true; setMusic(); playing = false; if(ci) go(0); $('#intro').classList.add('out');
   OP.className = 'on'; opTx.className = ''; OP.querySelector('.cam').style.filter = ''; opMs.classList.remove('on'); opHud.classList.remove('on'); show(null); cam('50% 50%', 1, 0);
+  // the real crash clip starts inside the tap itself, so phones allow its sound
+  const V = $('#opV'); V.muted = !sound; try { V.currentTime = 0; } catch(e){} const vOk = V.play().then(() => true, () => false);
   (async () => {
-    beat(); await say('سيارة تندفع بسرعة…', 1100); beat(); await W(250);
-    await say('وأمامها حاجز خرساني.', 1200); beat(); hush();
-    await Promise.race([loading, W(1500)]);
-    // the run-up: the car slides in, then the hit
-    cam('0% 50%', 1.12, 0); show('01'); opImg('01').style.filter = 'blur(5px)'; await W(60);
-    cam('100% 50%', 1, 1.1); tone(90, 1.1, 'sawtooth', .05, 3.2); sfx.page(); await W(900);
+    if(await vOk){
+      V.classList.add('on'); V.style.objectPosition = '80% 50%';
+      // phone framing: follow the impact, then cut to the driver (the shot changes at 2.29 s)
+      const frameV = () => { if(!alive() || V.paused) return; const t = V.currentTime; V.style.transitionProperty = t < 2.29 || t > 2.6 ? 'opacity, object-position' : 'opacity';
+        V.style.objectPosition = t < 2.29 ? '80% 50%' : t < 6.5 ? '28% 50%' : '33% 50%'; V.requestVideoFrameCallback ? V.requestVideoFrameCallback(frameV) : requestAnimationFrame(frameV); };
+      frameV();
+      await new Promise((ok, no) => { const done = () => { clearInterval(iv); clearTimeout(to); V.onended = null; alive() ? ok() : no('skip'); };
+        const iv = setInterval(() => { if(!alive()) done(); }, 200), to = setTimeout(done, 9800); V.onended = done; });
+      V.classList.remove('on'); await W(500); V.pause();
+      await say('ما الذي أنقذ السائق؟', 1700);
+      await say('لنرَ أولًا ماذا يحدث… <span class="red">من دون وسادة</span>', 1700); hush();
+      await Promise.race([loading, W(1500)]);
+    } else {
+      beat(); await say('سيارة تندفع بسرعة…', 1100); beat(); await W(250);
+      await say('وأمامها حاجز خرساني.', 1200); beat(); hush();
+      await Promise.race([loading, W(1500)]);
+      // the run-up: the car slides in, then the hit
+      cam('0% 50%', 1.12, 0); show('01'); opImg('01').style.filter = 'blur(5px)'; await W(60);
+      cam('100% 50%', 1, 1.1); tone(90, 1.1, 'sawtooth', .05, 3.2); sfx.page(); await W(900);
+    }
     opImg('01').style.filter = ''; cam('100% 50%', 1.08, 0); show('02'); flash(); shake(); play('crash') || tone(70, .4, 'square', .2, .4);
     opHud.classList.add('on'); opHud.querySelector('.tag').className = 'tag red'; opHud.querySelector('.tag').textContent = 'من دون وسادة';
     opMs.classList.add('on'); runMs(0, 8, 500); await W(520);
@@ -395,7 +411,7 @@ function opening(){
     endOpening();
   })().catch(() => {});
 }
-function endOpening(){ opRun++; OP.classList.add('fade'); hold = false; setMusic(); sfx.whoosh();
+function endOpening(){ opRun++; $('#opV').pause(); $('#opV').classList.remove('on'); OP.classList.add('fade'); hold = false; setMusic(); sfx.whoosh();
   setTimeout(() => { if(OP.classList.contains('fade')){ OP.className = ''; OP.querySelector('.cam').style.filter = ''; } }, 1100); }
 $('#opSkip').onclick = endOpening;
 addEventListener('keydown', e => { if(OP.classList.contains('on') && !OP.classList.contains('fade') && (e.key === 'Escape' || e.key === 'Enter')){ e.stopImmediatePropagation(); endOpening(); } }, true);
